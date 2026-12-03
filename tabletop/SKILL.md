@@ -1,83 +1,42 @@
 ---
 name: tabletop
-description: >
-  Reformat, sort, filter, and reshape space-aligned CLI table output. Use
-  when you need to parse tabular output from commands like df, docker ps,
-  ollama list, or ps and convert it to JSON, CSV, Markdown, or pipe it
-  through transforms.
+description: Parse and transform space-aligned CLI tables such as df, docker ps, and ollama list. Use to sort or filter rows, select columns, or export the parsed table as JSON, CSV, TSV, or Markdown.
 ---
 
-# Tabletop (tabletop)
+# Tabletop
 
-Parse and transform space-aligned CLI tables. Many tools output tables with
-columns aligned using spaces — hard to sort, filter, or pipe. tabletop fixes that.
+Pipe the source table into `tabletop` or pass a saved table as a positional
+file. Use the source command's native structured output if it already
+provides the requested data. If needed, install the reviewed release with
+`uv tool install git+https://github.com/scross01/tabletop.git@v0.2.0`.
 
-## Setup
-
-```bash
-uv tool install https://github.com/scross01/tabletop.git
-```
-
-## Core Usage
+## Inspect and transform
 
 ```bash
-# Pipe any space-aligned table
-df -h | tabletop
-
-# Sort by column (smart unit detection for sizes, times)
-df -h | tabletop -sr Used
-
-# Export to JSON, CSV, or Markdown
-docker ps | tabletop --json
-docker ps | tabletop --csv
-docker ps | tabletop --markdown
+df -h | tabletop --json
+df -h | tabletop --sort-reverse Used --head 5 --markdown
+tabletop --filter 'NAME:^worker-' --columns NAME,STATUS --csv table.txt
 ```
 
-## Transforms
+- Inspect parsed headers and representative rows before relying on a new
+  source layout. Field boundaries are inferred. When the source omits the
+  header, use `--no-header` to retain the first data row and generate names
+  such as `col1`. Select columns by parsed name or 1-based index.
+- `--sort` and `--sort-reverse` recognize supported size units and time
+  phrases. Inspect the ordering when a column mixes numeric and text values.
+- Repeat `--filter 'COL:REGEX'` for multiple conditions. Use
+  `--columns LIST` or `--remove LIST` with comma-separated column selectors.
+- Transforms run in a fixed order: sort, filter, select, remove, head, tail,
+  then unique. For example, `--head 5 --unique NAME` can return fewer than
+  five rows. Use separate passes if the requested order differs.
+- Use an explicit output format in pipelines. `--json` emits an array of
+  objects. `--dkvp` emits key-value pairs. `--stats` reports column statistics.
 
-```bash
-# Filter rows by regex
-ollama list | tabletop -f name:gemma
+Some tools change their layout when piped. Automatic parsing of headerless
+tab-separated `flatpak list` output is on
+[upstream main](https://github.com/scross01/tabletop/commit/1517a61e969ee2a0c2e791c5d88b9fe638874ffe)
+after v0.2.0. For tab-separated data on v0.2.0, use a TSV-aware parser if the
+inferred columns are unreliable.
 
-# Select specific columns (by name or index)
-ps -eaf | tabletop -c PID,CMD
-docker ps | tabletop -c 1,2,3
-
-# Remove columns
-df -h | tabletop -r Use%
-
-# Head/Tail
-ollama list | tabletop -H 5
-ollama list | tabletop -T 3
-
-# Deduplicate
-docker ps | tabletop -u image
-
-# Combine transforms
-ollama list | tabletop -s 3 -f name:gemma -c name,size
-```
-
-## Quick Reference
-
-| Flag | Purpose |
-|------|---------|
-| `-s COL` | Sort ascending by column |
-| `-sr COL` | Sort descending by column |
-| `-f COL:PAT` | Filter rows where column matches regex |
-| `-c COLS` | Show only these columns |
-| `-r COLS` | Remove these columns |
-| `-H N` | Keep first N rows |
-| `-T N` | Keep last N rows |
-| `-u [COL]` | Deduplicate rows |
-| `--json` | JSON array of objects |
-| `--csv` | CSV output |
-| `--markdown` | Markdown table |
-| `--stats` | Column statistics |
-| `--no-header` | Treat first row as data |
-
-## When to Use This
-
-- **Parse CLI output** — `df`, `docker ps`, `ps`, `ollama list`, `netstat`
-- **Filter/sort results** — extract specific rows or order by column
-- **Export to structured formats** — JSON, CSV, Markdown for piping or reporting
-- **Column selection** — show only what matters, hide the rest
+See [tabletop v0.2.0](https://github.com/scross01/tabletop/tree/v0.2.0) or
+`tabletop --help` for the full option list.

@@ -1,25 +1,34 @@
 ---
 name: keeenv
-description: >
-  Securely populate environment variables from a KeePass database. Use
-  instead of .env files when you need to load secrets, API keys, or
-  credentials without storing them in plaintext.
+description: Load credentials from an existing KeePass database into a command's environment. Use to set up .keeenv mappings, replace plaintext dotenv secrets, or manage KeePass entries through keeenv.
 ---
 
-# Keeenv (keeenv)
+# Keeenv
 
-Like dotenv, but pulls secrets from a KeePass database at runtime. Never
-store plaintext secrets in config files.
+Use the existing project config and unlock method. If needed, install
+`keeenv` with `uv tool install 'keeenv==0.7.1'` (Python 3.11 or later).
 
-## Setup
+## Run a command with credentials
 
 ```bash
-uv tool install https://github.com/scross01/keeenv.git
+keeenv --config ./config/.keeenv list
+keeenv --config ./config/.keeenv run my-command --arg1
 ```
 
-## Configuration
+Omit `--config` to use `.keeenv` in the current directory. `list` prints
+variable names without opening the database. `run` resolves mappings
+strictly, injects them into the child environment, and forwards the child's
+exit status. Put keeenv options before `run`. Everything after `run` belongs
+to the child, whose arguments have already been expanded by the calling shell.
+Prefer a child that reads credentials directly from its environment.
 
-Create a `.keeenv` file in your project root:
+For a user who needs variables in an interactive shell, capture
+`keeenv --strict eval` and evaluate the shell exports only after it succeeds.
+The output contains credential values. Keep it out of tool output and logs.
+
+## Configure mappings
+
+A `.keeenv` file stores paths and references. Keep secret values in KeePass.
 
 ```ini
 [keepass]
@@ -27,112 +36,26 @@ database = secrets.kdbx
 keyfile = mykey.key
 
 [env]
-SECRET_USERNAME = ${"My Secret".Username}
-SECRET_PASSWORD = ${"My Secret".Password}
-SECRET_API_KEY = ${"My Secret"."API Key"}
-DATABASE_URL = ${"Production DB"."Connection String"}
+SERVICE_TOKEN = ${"Services/Example/Account".Password}
+SERVICE_API_KEY = ${"Services/Example/Account"."API Key"}
 ```
 
-Standard attributes: `Username`, `Password`, `URL`, `Notes`. Custom attributes are supported — quote names with spaces.
+`keyfile` is optional. Relative paths in the file resolve from its directory.
+Match the exact group and entry names, preserve environment variable case,
+and quote custom attributes with spaces. Use
+`keeenv init --kdbx PATH --keyfile PATH` when the task calls for generating
+a config. Pass only the paths that apply to the user's database.
 
-## Subcommands
+Use `keeenv add SERVICE_TOKEN -t "Services/Example/Account"` for an authorized
+credential change. Supply the value through the interactive prompt or pipe
+it from an approved secret source. `add` updates both the database and the
+config, and `--force` can overwrite both.
 
-```bash
-# Initialize a new .keeenv config (interactive)
-keeenv init
+For unattended runs, use the configured keyfile-only database or inject
+`KEEENV_PASSWORD` from the runner's secret store for that process. Keep
+credential values out of arguments, shell traces, chat, and config files.
+Use `init --no-password --keyfile PATH` only when creating a database
+intended for keyfile-only authentication.
 
-# Initialize with explicit paths
-keeenv init --kdbx ./secrets.kdbx --keyfile ./mykey.key
-
-# Initialize with keyfile only (no master password)
-keeenv init --kdbx ./secrets.kdbx --keyfile ./mykey.key --no-password
-
-# Non-interactive init — create new kdbx without prompts
-keeenv init --kdbx ./secrets.kdbx --keyfile ./mykey.key -y
-
-# Export environment variables (eval into shell)
-eval "$(keeenv eval)"
-
-# Run a command with secrets injected
-keeenv run my-command --arg1 --arg2
-
-# List variable names (no DB connection needed)
-keeenv list
-
-# Add a new credential to KeePass and map it
-keeenv add "MY_SECRET" "value"
-keeenv add -t "Entry Title" -u "user" --url "https://example.com" "MY_SECRET" "value"
-keeenv add --force "MY_SECRET" "new-value"
-
-# Pipe secret from stdin
-pbpaste | keeenv add "MY_SECRET"
-```
-
-## Non-Interactive Usage
-
-Set `KEEENV_PASSWORD` to skip interactive password prompts. Useful for CI/CD,
-Docker, and scripted workflows:
-
-```bash
-# Export with password from env
-KEEENV_PASSWORD="my-pass" eval "$(keeenv eval)"
-
-# Run a command non-interactively
-KEEENV_PASSWORD="my-pass" keeenv run my-command
-
-# Create new kdbx without prompts
-KEEENV_PASSWORD="my-pass" keeenv init --kdbx ./secrets.kdbx -y
-```
-
-**Security note:** `KEEENV_PASSWORD` is readable by any process owned by the
-same user (e.g. `/proc/<pid>/environ`). Prefer keyfile-only auth when possible:
-
-```bash
-# Keyfile-only — no password exposure
-keeenv init --kdbx ./secrets.kdbx --keyfile ./mykey.key --no-password
-```
-
-## Grouped Entries
-
-Reference entries inside KeePass groups with path syntax:
-
-```ini
-SECRET_KEY = ${"Parent/Child/Entry Title".Password}
-DB_CONN = ${"Infra/Databases/Prod"."Connection String"}
-```
-
-When using `keeenv add`, groups are created automatically:
-
-```bash
-keeenv add -t "Services/Github/Token" "GITHUB_TOKEN" "ghp_xxx"
-```
-
-## Quick Reference
-
-| Flag | Purpose |
-|------|---------|
-| `eval` | Print `export` commands to stdout |
-| `run CMD` | Execute command with secrets injected |
-| `list` | List env var names (no DB lookup) |
-| `init` | Create `.keeenv` config |
-| `add VAR [SECRET]` | Add credential to KeePass + map in config |
-| `--config PATH` | Custom config path (default: `.keeenv`) |
-| `--strict` | Fail if any placeholder can't be resolved |
-| `--quiet` | Errors only |
-| `--verbose` | Debug output |
-| `-y` | Auto-confirm init (create new kdbx without prompt) |
-| `--no-password` | Keyfile-only database (no master password) |
-
-## Security Notes
-
-- Secrets are fetched at runtime, never written to disk in plaintext
-- Case-sensitive env var names (supports `TF_VAR_` for Terraform)
-- Set `chmod 600` on `.kdbx` and keyfile
-
-## When to Use This
-
-- **Load secrets for a command** — API keys, passwords, tokens from KeePass
-- **Replace .env files** — when plaintext secrets are a security concern
-- **CI/CD pipelines** — `KEEENV_PASSWORD` for non-interactive auth
-- **Inject secrets into scripts** — `keeenv run` for any command
-- **Manage credentials across projects** — single KeePass DB, per-project `.keeenv`
+See the [release documentation](https://github.com/scross01/keeenv/tree/0.7.1)
+for initialization and entry options.
