@@ -2,6 +2,7 @@
   "name": "scross01-skills",
   "skills": [
     "./fetch",
+    "./github-fork-explorer",
     "./keeenv",
     "./searxngr",
     "./tabletop"

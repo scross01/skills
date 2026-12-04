@@ -35,6 +35,7 @@ uv tool install https://github.com/scross01/keeenv.git
 | Skill | Description |
 |-------|-------------|
 | [fetch](fetch/SKILL.md) | Fetch web pages and convert to clean text — GitHub, YouTube, RSS, OG metadata |
+| [github-fork-explorer](github-fork-explorer/SKILL.md) | Trace GitHub fork lineage, compare branch changes, and generate a refreshable offline report |
 | [keeenv](keeenv/SKILL.md) | Securely load secrets from KeePass — dotenv replacement for API keys and passwords |
 | [searxngr](searxngr/SKILL.md) | Web search via SearXNG — targeted engine searches, JSON piping, agent-friendly |
 | [tabletop](tabletop/SKILL.md) | Parse and transform CLI table output — sort, filter, export to JSON/CSV/Markdown |

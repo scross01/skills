@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>GitHub fork explorer</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #eff3ee;
+  --surface: #fcfefb;
+  --ink: #202619;
+  --muted: #545b4b;
+  --line: #cbd4c8;
+  --accent: #385a2e;
+  --tint: #e6eddb;
+  --alert: #823b1b;
+  --masthead: #243c36;
+  --masthead-ink: #f1f6ee;
+  --gutter: clamp(1rem, 3vw, 3.5rem);
+  --page-width: 113rem;
+  --code: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+::selection { background: #d2e1b9; color: var(--ink); }
+a { color: var(--accent); text-underline-offset: .17em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button, summary, select { cursor: pointer; }
+header { background: var(--masthead); color: var(--masthead-ink); }
+.masthead { max-width: var(--page-width); margin: auto; padding: 1.5rem var(--gutter) 1.35rem; }
+header a { color: inherit; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.65rem, 4vw, 2.65rem); line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere; }
+h2 { font-size: 1.25rem; line-height: 1.25; }
+h3 { font-size: 1rem; margin-block: .9rem .3rem; }
+p + p { margin-top: .55rem; }
+header p { margin-top: .45rem; color: #d5e4da; font-size: .875rem; }
+header :focus-visible { outline-color: var(--masthead-ink); }
+main { margin: auto; max-width: var(--page-width); padding: 0 var(--gutter) 3rem; }
+.report-notices { display: flex; flex-wrap: wrap; gap: 0 1.6rem; border-bottom: 1px solid var(--line); }
+.notice { padding: .62rem 0; overflow-wrap: anywhere; font-size: .875rem; }
+.notice[open] { flex: 1 0 100%; }
+.notice p { margin-top: .6rem; max-width: 75ch; }
+.incomplete { color: var(--alert); }
+summary { font-weight: 650; }
+.layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: clamp(1.2rem, 2.5vw, 2.5rem); align-items: start; padding-top: 1.35rem; }
+aside { min-width: 0; padding: .2rem .95rem .45rem 0; border-inline-end: 1px solid var(--line); }
+aside summary { margin-bottom: .5rem; }
+aside p, .fine { color: var(--muted); font-size: .875rem; }
+aside button { text-align: left; overflow-wrap: anywhere; border: 0; background: transparent; padding: .24rem .3rem; border-radius: .25rem; }
+aside button:hover, aside button[aria-pressed="true"] { background: var(--tint); }
+aside button[aria-pressed="true"] { font-weight: 650; }
+.tree, .tree ul { list-style: none; margin: .2rem 0; padding-inline-start: .7rem; border-inline-start: 1px solid var(--line); }
+.tree > li { margin-block: .15rem; }
+.tree-note { display: block; color: var(--muted); padding-inline-start: .3rem; font-size: .8rem; }
+.controls { margin-block: .8rem .25rem; display: flex; align-items: end; flex-wrap: wrap; gap: .55rem .75rem; }
+.explorer-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+.results { container-type: inline-size; min-width: 0; }
+.compact-facts { display: none; }
+.result-row:has(button[aria-current="true"]) { background: var(--tint); }
+.result-row:hover { background: #f0f4eb; }
+label { display: grid; gap: .2rem; font-size: .85rem; color: var(--muted); }
+.controls label:first-child { flex: 1 0 12rem; }
+input, select { padding: .42rem .6rem; border: 1px solid #818774; border-radius: .3rem; background: var(--surface); min-width: 0; }
+.table-scroll { overflow: auto; border-block: 1px solid var(--line); max-height: min(38rem, 68vh); scrollbar-color: #929e83 var(--paper); }
+table { width: 100%; border-collapse: collapse; font-size: .89rem; background: var(--surface); }
+th, td { padding: .55rem .7rem; text-align: left; vertical-align: top; }
+th { position: sticky; top: 0; background: var(--tint); white-space: nowrap; }
+td { border-top: 1px solid var(--line); }
+td:first-child { min-width: 10rem; max-width: 26rem; overflow-wrap: anywhere; }
+td button { color: var(--accent); text-align: left; text-decoration: underline; background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+td button[aria-current="true"] { font-weight: 700; }
+.branch-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: .18rem; }
+.branch-table th:first-child { width: 42%; }
+.branch-repo { display: block; font-size: .78rem; color: var(--muted); }
+.branch-table button { font-weight: 650; }
+.repo-summary { margin-top: .6rem; max-width: 70ch; }
+.reference { min-width: 9rem; max-width: 19rem; overflow-wrap: anywhere; }
+.tip-date { white-space: nowrap; }
+.num { font-family: var(--code); text-align: right; white-space: nowrap; }
+.muted { color: var(--muted); }
+#count { margin-block: .5rem; }
+#detail { border: 1px solid var(--line); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+.detail-header { background: var(--tint); padding: .8rem 1rem; }
+.detail-header h2 { margin-top: .12rem; }
+.detail-body { padding: .85rem 1rem 1rem; }
+.detail-body > p { max-width: 72ch; }
+.detail-body > div + h3 { margin-top: 1.15rem; }
+.detail-body .finding-sources { margin-block: .3rem .75rem; }
+.detail-body details { margin-top: .6rem; border-block-start: 1px solid var(--line); padding-top: .45rem; }
+#detail .detail-body th { position: static; }
+#detail ul, .notice ul { padding-inline-start: 1.3rem; margin-block: .35rem; }
+#detail code { font-family: var(--code); font-size: .88em; }
+#detail .file-path { overflow-wrap: anywhere; }
+#detail .detail-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .65rem; }
+#detail button { background: var(--tint); border: 1px solid var(--line); border-radius: .3rem; padding: .35rem .55rem; }
+#findings { border-bottom: 1px solid var(--line); padding: .7rem 0; }
+#findings summary { font-size: 1rem; }
+.finding-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .7rem; }
+#findings article { min-width: 0; padding: .15rem .85rem .2rem; border-inline-start: 1px solid var(--line); overflow-wrap: anywhere; }
+#findings article:first-child { padding-inline-start: 0; border-inline-start: 0; }
+#findings article h3 { margin-top: 0; line-height: 1.35; }
+#findings article p { font-size: .875rem; max-width: 68ch; }
+.finding-sources { display: flex; flex-wrap: wrap; gap: .15rem .85rem; margin-top: .25rem; }
+[hidden] { display: none !important; }
+@container (max-width: 40rem) {
+  .branch-table th:first-child { width: auto; }
+  .branch-table th:not(:first-child), .branch-table td:not(:first-child) { display: none; }
+  .branch-table td:first-child { max-width: calc(100cqw - 2px); }
+  .compact-facts { display: block; margin-top: .3rem; font-size: .77rem; color: var(--muted); }
+}
+@media (min-width: 74rem) {
+  aside { position: sticky; top: 1rem; }
+  aside .tree { max-height: min(34rem, 67vh); overflow: auto; }
+  .explorer-body:has(#detail:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(19rem, 39%); }
+  #detail { position: sticky; top: 1rem; max-height: min(50rem, 84vh); overflow: auto; }
+}
+@media (max-width: 73.99rem) {
+  .explorer-body:has(#detail:not([hidden])) .table-scroll { max-height: min(15rem, 42vh); }
+}
+@media (max-width: 48rem) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+  aside { padding: 0 0 .65rem; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  aside summary { margin-bottom: 0; }
+  aside .tree { max-height: 13rem; overflow: auto; }
+  .masthead { padding-block: 1.1rem; }
+  .finding-list { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+  #findings article { padding: .55rem 0 0; border-inline-start: 0; border-top: 1px solid var(--line); }
+  .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .controls label:first-child { grid-column: 1 / -1; }
+  .controls select { width: 100%; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="masthead">
+    <h1 id="title">GitHub fork explorer</h1>
+    <p id="scope"></p>
+  </div>
+</header>
+<main>
+  <div class="report-notices">
+    <details class="notice" id="coverage"><summary id="coverage-label">Coverage</summary><p id="coverage-text"></p><ul id="errors"></ul></details>
+    <details class="notice" id="updates" hidden><summary id="update-label">Changes since previous capture</summary><ul id="events"></ul></details>
+  </div>
+  <details id="findings" hidden>
+    <summary id="findings-title">Adoption shortlist</summary>
+    <div class="finding-list" id="finding-list"></div>
+  </details>
+  <div class="layout">
+    <aside>
+      <details id="network">
+        <summary>Repository lineage</summary>
+        <p>Choose a repository to filter its branches.</p>
+        <button id="all" type="button" aria-pressed="true">All repositories</button>
+        <ul id="tree" class="tree"></ul>
+      </details>
+    </aside>
+    <section aria-labelledby="branch-title">
+      <h2 id="branch-title">Branches</h2>
+      <p id="repo-summary" class="repo-summary" hidden></p>
+      <div class="controls">
+        <label>Search <input id="search" type="search" placeholder="Repository, branch or commit"></label>
+        <label>Show
+          <select id="status"><option value="all">All branches</option><option value="distinct">Distinct patches</option><option value="reviewed">Reviewed branches</option><option value="unmeasured">Unmeasured</option></select>
+        </label>
+        <label>Sort by
+          <select id="sort"><option value="distinct">Distinct patches</option><option value="date">Recent tip</option><option value="ahead">Commits ahead</option><option value="name">Repository and branch</option></select>
+        </label>
+      </div>
+      <p id="count" class="fine" role="status"></p>
+      <div class="explorer-body">
+        <div class="results">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable branch results">
+            <table class="branch-table" aria-label="Branch comparisons">
+              <thead><tr><th scope="col">Repository / branch</th><th scope="col">Compared with</th><th scope="col">Tip date</th><th scope="col" class="num">Ahead</th><th scope="col" class="num">Behind</th><th scope="col" class="num">Distinct</th><th scope="col">Status</th></tr></thead>
+              <tbody id="branches"></tbody>
+            </table>
+          </div>
+        </div>
+        <section id="detail" aria-labelledby="detail-title" hidden></section>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="snapshot"><!-- SNAPSHOT --></script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const data = JSON.parse(byId("snapshot").textContent);
+const repos = Object.values(data.repos);
+const focus = data.repos[data.focus];
+const branches = data.branches;
+const notes = data.annotations;
+let selectedRepo = null;
+let selectedBranch = null;
+let visibleCount = 0;
+const PAGE_SIZE = 200;
+const narrowScreen = matchMedia("(max-width: 48rem)").matches;
+byId("network").open = !narrowScreen;
+byId("findings").open = !narrowScreen;
+
+function el(tag, content, parent, className) {
+  const node = document.createElement(tag);
+  if (content !== null) node.textContent = content;
+  if (className) node.className = className;
+  if (parent) parent.append(node);
+  return node;
+}
+function link(parent, label, url) {
+  const a = el("a", label, parent);
+  a.href = url;
+  return a;
+}
+function repoUrl(name) {
+  return "https://github.com/" + name.split("/").map(encodeURIComponent).join("/");
+}
+function commitUrl(name, sha) {
+  return repoUrl(name) + "/commit/" + encodeURIComponent(sha);
+}
+function evidenceLink(parent, value, label) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:") link(parent, label, url.href);
+  } catch (_) { /* The note can still be read. */ }
+}
+function noteFor(branch) {
+  const note = notes.branches?.[branch.repo_id + ":" + branch.name];
+  const base = focus.refs_state === "current" && focus.branches[focus.default]?.sha;
+  return note?.sha === branch.sha && typeof base === "string" && note.base_sha === base &&
+    branch.refs_state === "current" ? note : null;
+}
+function changeSummary(branch) {
+  const note = notes.change_summaries?.[branch.repo_id + ":" + branch.name];
+  const baseSha = branch.lineage?.sha ?? null;
+  if (branch.refs_state === "current" && note?.sha === branch.sha &&
+      note.base_sha === baseSha && typeof note.summary === "string") return note.summary;
+  return branch.change_summary || "Refresh the snapshot to generate a change summary.";
+}
+function repositorySummary(repo) {
+  const note = notes.repositories?.[repo.id];
+  if (repo.summary_key && note?.summary_key === repo.summary_key && note.summary) return note.summary;
+  return repo.change_summary || "Refresh the snapshot to generate a repository summary.";
+}
+function displayState(branch, comparison) {
+  if (branch.refs_state !== "current") return branch.refs_state + " refs";
+  return comparison?.status || "reference";
+}
+
+byId("title").textContent = focus.name;
+document.title = focus.name + " · Fork research";
+const scope = byId("scope");
+scope.append("Network root ");
+link(scope, data.root, repoUrl(data.root));
+scope.append(" · Focus default " + (focus.default || "unknown") + " · Captured " +
+  data.captured_at.replace("T", " ").replace("+00:00", " UTC"));
+const failures = [...data.discovery_errors, ...data.errors];
+byId("coverage-label").textContent = repos.length + " repositories · " + branches.length +
+  " branches" + (failures.length ? " · Partial capture" : "");
+byId("coverage-text").textContent = "Fork discovery last ran " + data.discovered_at +
+  ". Branch refreshes only probe known repositories. Visibility is limited to GitHub and the supplied watch evidence.";
+if (failures.length) {
+  byId("coverage").classList.add("incomplete");
+  for (const error of failures) el("li", error, byId("errors"));
+}
+if (data.changes.length) {
+  byId("updates").hidden = false;
+  byId("update-label").textContent += " (" + data.changes.length + ")";
+  for (const change of data.changes) {
+    const item = el("li", change.kind + " · " + change.repo + (change.branch ? ":" + change.branch : ""), byId("events"));
+    if (change.previous) item.append(" · Previously " + change.previous);
+    if (change.old_sha) {
+      item.append(" · Previous ");
+      link(item, change.old_sha.slice(0, 10), commitUrl(change.repo, change.old_sha));
+    }
+    if (change.new_sha) {
+      item.append(" · Current ");
+      link(item, change.new_sha.slice(0, 10), commitUrl(change.repo, change.new_sha));
+    }
+  }
+}
+
+const children = new Map();
+for (const repo of repos) {
+  const parent = data.repos[repo.parent] ? repo.parent : null;
+  if (!children.has(parent)) children.set(parent, []);
+  children.get(parent).push(repo);
+}
+const repositoryButtons = new Map();
+const visited = new Set();
+function renderRepo(repo, list) {
+  if (visited.has(repo.id)) return;
+  visited.add(repo.id);
+  const item = el("li", null, list);
+  const button = el("button", repo.name, item);
+  button.type = "button";
+  button.setAttribute("aria-pressed", "false");
+  button.addEventListener("click", () => filterRepo(repo.id));
+  repositoryButtons.set(repo.id, button);
+  const flags = [
+    repo.id === data.focus ? "Focus" : "",
+    repo.name === data.root ? "Network root" : "",
+    repo.watch?.relationship,
+    repo.discovery_state,
+    repo.refs_state === "current" ? "" : repo.refs_state + " refs",
+    repo.parent_name && !data.repos[repo.parent] ? "Parent unavailable · " + repo.parent_name : ""
+  ].filter(Boolean);
+  if (flags.length || repo.watch) {
+    const context = el("span", flags.join(" · "), item, "tree-note");
+    if (repo.watch) {
+      context.append(" ");
+      evidenceLink(context, repo.watch.evidence, "Evidence");
+    }
+  }
+  if (children.has(repo.id)) {
+    const nested = el("ul", null, item);
+    for (const child of children.get(repo.id)) renderRepo(child, nested);
+  }
+}
+for (const repo of children.get(null) || []) renderRepo(repo, byId("tree"));
+for (const repo of repos) renderRepo(repo, byId("tree"));
+byId("all").addEventListener("click", () => filterRepo(null));
+
+function filterRepo(id) {
+  selectedRepo = id;
+  selectedBranch = null;
+  byId("detail").hidden = true;
+  const repo = data.repos[id];
+  byId("branch-title").textContent = repo ? repo.name + " branches" : "Branches";
+  const summary = byId("repo-summary");
+  summary.hidden = !repo;
+  summary.textContent = repo ? repositorySummary(repo) : "";
+  byId("all").setAttribute("aria-pressed", String(id === null));
+  for (const [key, button] of repositoryButtons) button.setAttribute("aria-pressed", String(id === key));
+  renderRows();
+}
+
+function showDetail(branch, moveFocus = true) {
+  selectedBranch = branch;
+  const detail = byId("detail");
+  detail.replaceChildren();
+  detail.hidden = false;
+  const header = el("div", null, detail, "detail-header");
+  link(el("div", null, header, "fine"), branch.repo, repoUrl(branch.repo));
+  const heading = el("h2", branch.name, header);
+  heading.setAttribute("aria-label", branch.repo + ":" + branch.name);
+  const body = el("div", null, detail, "detail-body");
+  heading.id = "detail-title";
+  heading.tabIndex = -1;
+  el("p", changeSummary(branch), body);
+  const info = el("p", branch.subject + " · ", body, "muted");
+  link(info, branch.sha.slice(0, 12), commitUrl(branch.repo, branch.sha));
+  const actions = el("div", null, body, "detail-actions");
+  const back = el("button", "Close details", actions);
+  back.type = "button";
+  back.addEventListener("click", () => {
+    const origin = [...byId("branches").querySelectorAll("button")]
+      .find(button => button.dataset.repo === branch.repo_id && button.dataset.branch === branch.name);
+    selectedBranch = null;
+    detail.hidden = true;
+    origin?.setAttribute("aria-current", "false");
+    (origin || byId("search")).focus();
+  });
+  const note = noteFor(branch);
+  if (note) {
+    el("h3", "Adoption assessment", body);
+    el("p", note.verdict + " · " + note.summary, body);
+    const sources = el("div", null, body, "fine finding-sources");
+    for (const source of note.sources || []) {
+      evidenceLink(sources, source.url, source.label);
+    }
+  } else if (notes.branches?.[branch.repo_id + ":" + branch.name]) {
+    el("p", "An older assessment exists for this branch. Review the current tip and focus base before reusing it.", body, "fine");
+  }
+  const metric = branch.lineage;
+  el("h3", "Compared with", body);
+  if (!metric) {
+    el("p", "No measured reference for this branch.", body, "muted");
+  } else {
+    const base = el("p", metric.repo + ":" + metric.branch + " · " + metric.basis + " · ", body);
+    const reference = branches.find(row => row.repo === metric.repo && row.name === metric.branch &&
+      row.sha === metric.sha);
+    if (reference) {
+      const visit = el("button", "Explore reference branch", actions);
+      visit.type = "button";
+      visit.addEventListener("click", () => {
+        byId("search").value = "";
+        byId("status").value = "all";
+        filterRepo(reference.repo_id);
+        showDetail(reference);
+      });
+    }
+    if (metric.sha) {
+      link(base, metric.sha.slice(0, 12), commitUrl(metric.repo, metric.sha));
+      base.append(" · ");
+    }
+    base.append(metric.status);
+    if (metric.ahead !== undefined) {
+      el("p", metric.ahead + " ahead · " + metric.behind + " behind · " +
+        metric.distinct + " distinct patches · " + metric.equivalent + " patch matches · " +
+        metric.other_commits + " other commits", body);
+      if (metric.merge_bases.length !== 1) {
+        el("p", "Multiple merge bases. Changed-file totals are unavailable.", body, "fine");
+      } else {
+        const diff = el("p", metric.files + " paths changed · +" + metric.additions + " / −" +
+          metric.deletions + " · " + metric.binary_files + " binary paths · ", body);
+        link(diff, "Merge base " + metric.merge_bases[0].slice(0, 10), commitUrl(branch.repo, metric.merge_bases[0]));
+        if (metric.paths.length) {
+          const paths = el("details", null, body);
+          el("summary", "Changed paths (" + metric.paths.length + " shown)", paths);
+          const table = el("table", null, paths);
+          table.setAttribute("aria-label", "Changed paths and line counts");
+          const headings = el("tr", null, el("thead", null, table));
+          for (const title of ["Path", "Added", "Removed"])
+            el("th", title, headings).scope = "col";
+          const fileRows = el("tbody", null, table);
+          for (const file of metric.file_stats || metric.paths.map(path => ({path}))) {
+            const row = el("tr", null, fileRows);
+            el("code", file.path, el("td", null, row, "file-path"));
+            el("td", file.additions ?? "—", row, "num");
+            el("td", file.deletions ?? "—", row, "num");
+          }
+        }
+        if (metric.commits.length) {
+          const commits = el("details", null, body);
+          el("summary", "Ahead commits (" + metric.commits.length + " shown)", commits);
+          const list = el("ul", null, commits);
+          for (const [sha, subject] of metric.commits) {
+            const row = el("li", null, list);
+            link(row, sha.slice(0, 10), commitUrl(branch.repo, sha));
+            row.append(" " + subject);
+          }
+        }
+      }
+    }
+  }
+  for (const btn of byId("branches").querySelectorAll("button"))
+    btn.setAttribute("aria-current", String(btn.dataset.sha === branch.sha &&
+      btn.dataset.branch === branch.name && btn.dataset.repo === branch.repo_id));
+  if (moveFocus) heading.focus();
+}
+
+const more = el("button", "Show more branches");
+more.type = "button";
+more.hidden = true;
+document.querySelector(".results").append(more);
+more.addEventListener("click", () => renderRows(visibleCount + PAGE_SIZE));
+function renderRows(limit = PAGE_SIZE) {
+  const query = byId("search").value.trim().toLowerCase();
+  const status = byId("status").value;
+  const sort = byId("sort").value;
+  const body = byId("branches");
+  const filtered = branches.filter(branch => {
+    if (selectedRepo && branch.repo_id !== selectedRepo) return false;
+    const note = noteFor(branch);
+    if (![branch.repo, branch.name, branch.sha, branch.subject, changeSummary(branch), note?.summary].join(" ").toLowerCase().includes(query)) return false;
+    const metric = branch.lineage;
+    if (status === "distinct") return metric?.distinct > 0;
+    if (status === "reviewed") return Boolean(note);
+    if (status === "unmeasured") return metric?.ahead === undefined;
+    return true;
+  });
+  const byName = (a, b) => (a.repo + ":" + a.name).localeCompare(b.repo + ":" + b.name);
+  filtered.sort((a, b) => {
+    if (sort === "name") return byName(a, b);
+    if (sort === "date") return Date.parse(b.date) - Date.parse(a.date) || byName(a, b);
+    return (b.lineage?.[sort] ?? -1) - (a.lineage?.[sort] ?? -1) || byName(a, b);
+  });
+  if (selectedBranch && !filtered.includes(selectedBranch)) {
+    selectedBranch = null;
+    byId("detail").hidden = true;
+  }
+  visibleCount = Math.min(limit, filtered.length);
+  more.hidden = visibleCount >= filtered.length;
+  byId("count").textContent = filtered.length ? "Showing " + visibleCount + " of " + filtered.length + " matching branches" : "No branches match.";
+  body.replaceChildren();
+  for (const branch of filtered.slice(0, visibleCount)) {
+    const row = el("tr", null, body, "result-row");
+    const name = el("td", null, row);
+    el("div", branch.repo, name, "branch-repo");
+    const button = el("button", branch.name + (branch.default ? " (default)" : ""), name);
+    button.type = "button";
+    button.dataset.repo = branch.repo_id;
+    button.dataset.branch = branch.name;
+    button.dataset.sha = branch.sha;
+    button.setAttribute("aria-current", String(branch === selectedBranch));
+    button.addEventListener("click", () => showDetail(branch));
+    el("div", changeSummary(branch), name, "fine branch-summary");
+    const metric = branch.lineage;
+    const facts = el("div", null, name, "compact-facts");
+    const date = branch.date.slice(0, 10);
+    el("div", [date, displayState(branch, metric),
+      metric?.ahead === undefined ? null : metric.ahead + " ahead / " + metric.behind + " behind · " + metric.distinct + " distinct"].filter(Boolean).join(" · "), facts);
+    if (metric) el("div", "Compared with " + metric.repo + ":" + metric.branch, facts);
+    el("td", metric ? metric.repo + ":" + metric.branch : "—", row, "fine reference");
+    el("td", date, row, "tip-date");
+    for (const kind of ["ahead", "behind", "distinct"]) el("td", metric?.[kind] ?? "—", row, "num");
+    el("td", displayState(branch, metric), row);
+  }
+}
+
+const shortlist = branches.filter(branch => Number.isFinite(noteFor(branch)?.priority));
+shortlist.sort((a, b) => noteFor(a).priority - noteFor(b).priority);
+for (const branch of shortlist) {
+  const note = noteFor(branch);
+  byId("findings").hidden = false;
+  const article = el("article", null, byId("finding-list"));
+  const head = el("h3", null, article);
+  link(head, note.verdict + " · " + branch.repo + ":" + branch.name, commitUrl(branch.repo, branch.sha));
+  el("p", note.summary, article);
+  const sources = el("div", null, article, "fine finding-sources");
+  for (const source of note.sources || []) evidenceLink(sources, source.url, source.label);
+}
+byId("search").addEventListener("input", () => renderRows());
+for (const id of ["status", "sort"]) byId(id).addEventListener("change", () => renderRows());
+renderRows();
+</script>
+<noscript>This report needs JavaScript to display the embedded snapshot.</noscript>
+</body>
+</html>
